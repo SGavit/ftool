@@ -245,7 +245,7 @@
     }
 
     function isValidWorkOrderId(value) {
-        return /^\\d{6,}$/.test(String(value || '').trim());
+        return /^\d{6,}$/.test(String(value || '').trim());
     }
 
     function getWorkOrderUrl(id) {
@@ -428,7 +428,7 @@
         for (const label of labels) {
             if (label.textContent.trim() !== 'Work Order') continue;
             const input = label.parentElement?.querySelector('input[readonly]');
-            if (input && /^\\d{6,}$/.test(input.value.trim())) return input;
+            if (input && /^\d{6,}$/.test(input.value.trim())) return input;
         }
         return null;
     }
@@ -439,7 +439,7 @@
         const input = getWorkOrderInput();
         if (!input || event.target !== input) return;
         const id = input.value.trim();
-        if (!/^\\d{6,}$/.test(id)) return;
+        if (!/^\d{6,}$/.test(id)) return;
         chrome.storage.local.set({ [SELECTED_WORK_ORDER_KEY]: id });
         if (id === lastOpenedNumber) return;
         lastOpenedNumber = id;
