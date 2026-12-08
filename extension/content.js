@@ -271,7 +271,8 @@
         const input = isWorkOrderLauncherPage() ? getWorkOrderInput() : null;
         const idFromA = input?.value?.trim() || '';
 
-        if (!isValidWorkOrderId(idFromA) && !isSourcePage()) return;
+        const isWorkOrderDetailPage = location.hostname === 'fcadmin.freightcom.com';
+        if (!isValidWorkOrderId(idFromA) && !isWorkOrderDetailPage) return;
 
         event.preventDefault();
         event.stopPropagation();
