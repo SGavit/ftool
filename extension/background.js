@@ -4,7 +4,7 @@ const WORK_ORDER_TAB_ID_KEY = 'freightWorkflow_workOrderTabId_v1';
 const BASE_URL = 'https://fcadmin.freightcom.com/workorder/WorkOrderManager.do?method=view&id=';
 
 function isValidWorkOrderId(value) {
-    return /^\\d{6,}$/.test(String(value || '').trim());
+    return /^\d{6,}$/.test(String(value || '').trim());
 }
 
 function getWorkOrderUrl(id) {
