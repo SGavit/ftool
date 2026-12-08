@@ -235,45 +235,60 @@
 
     document.addEventListener('keydown', handleShortcut, true);
 
-    // Global Search shortcut: Ctrl + Shift + F.
-    // Only activates on Freightcom pages when exactly one visible Search control exists.
-    function findUnambiguousSearchControl() {
-        if (!/freightcom/i.test(location.hostname)) return null;
+    // Ctrl + Shift + F opens the Work Order selected on the A/search page.
+    // A saves the selected ID; B reuses that saved ID instead of reading its own page.
+    const SELECTED_WORK_ORDER_KEY = 'freightWorkflow_selectedWorkOrderId_v1';
+    const LAUNCHER_HOST = 'wfe-freightcom.sumasoft.com';
 
-        const candidates = [...document.querySelectorAll(
-            'button, input[type="button"], input[type="submit"], [role="button"]'
-        )].filter(element => {
-            if (!(element instanceof HTMLElement)) return false;
-            if (element.matches(':disabled, [aria-disabled="true"]')) return false;
-            if (element.getClientRects().length === 0) return false;
-
-            const label = [
-                element.textContent,
-                element.getAttribute('aria-label'),
-                element.getAttribute('title'),
-                element instanceof HTMLInputElement ? element.value : ''
-            ].join(' ').replace(/\\s+/g, ' ').trim();
-
-            return /^search$/i.test(label);
-        });
-
-        return candidates.length === 1 ? candidates[0] : null;
+    function isWorkOrderLauncherPage() {
+        return location.hostname === LAUNCHER_HOST;
     }
 
-    function handleGlobalSearchShortcut(event) {
-        if (!(event.ctrlKey && event.shiftKey && !event.altKey) ||
+    function isValidWorkOrderId(value) {
+        return /^\\d{6,}$/.test(String(value || '').trim());
+    }
+
+    function getWorkOrderUrl(id) {
+        return `${BASE_URL}${encodeURIComponent(id)}&edit=true`;
+    }
+
+    function openWorkOrderFromShortcut(event) {
+        if (!(event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) ||
             event.key.toLowerCase() !== 'f' || event.repeat) return;
 
-        const searchControl = findUnambiguousSearchControl();
-        if (!searchControl) return;
+        const input = isWorkOrderLauncherPage() ? getWorkOrderInput() : null;
+        const idFromA = input?.value?.trim() || '';
+
+        if (!isValidWorkOrderId(idFromA) && !isSourcePage()) return;
 
         event.preventDefault();
         event.stopPropagation();
-        searchControl.click();
-        console.info('[Freight Workflow Tools] Search triggered by Ctrl + Shift + F.');
+
+        if (isValidWorkOrderId(idFromA)) {
+            const id = idFromA;
+            chrome.storage.local.set({ [SELECTED_WORK_ORDER_KEY]: id });
+            window.open(getWorkOrderUrl(id), TAB_NAME);
+            console.info('[Freight Workflow Tools] Opened selected Work Order from A:', id);
+            return;
+        }
+
+        // On B, open the named tab synchronously to preserve the keyboard popup gesture.
+        const tab = window.open('about:blank', TAB_NAME);
+        if (!tab) return;
+
+        chrome.storage.local.get(SELECTED_WORK_ORDER_KEY, result => {
+            const selectedId = String(result?.[SELECTED_WORK_ORDER_KEY] || '').trim();
+            if (!isValidWorkOrderId(selectedId)) {
+                tab.close();
+                console.warn('[Freight Workflow Tools] No Work Order has been selected on A yet.');
+                return;
+            }
+            tab.location.href = getWorkOrderUrl(selectedId);
+            console.info('[Freight Workflow Tools] Reopened A-selected Work Order from B:', selectedId);
+        });
     }
 
-    document.addEventListener('keydown', handleGlobalSearchShortcut, true);
+    document.addEventListener('keydown', openWorkOrderFromShortcut, true);
 
     function isDisabledOption(option) {
         return option.getAttribute('data-p-disabled') === 'true' ||
@@ -413,17 +428,19 @@
         for (const label of labels) {
             if (label.textContent.trim() !== 'Work Order') continue;
             const input = label.parentElement?.querySelector('input[readonly]');
-            if (input && /^\d{6,}$/.test(input.value.trim())) return input;
+            if (input && /^\\d{6,}$/.test(input.value.trim())) return input;
         }
         return null;
     }
 
+    // Keep the original A-page click-to-open behavior and remember its selected ID for B.
     document.addEventListener('click', function (event) {
-        if (!isSourcePage()) return;
+        if (!isWorkOrderLauncherPage()) return;
         const input = getWorkOrderInput();
         if (!input || event.target !== input) return;
         const id = input.value.trim();
-        if (!/^\d{6,}$/.test(id)) return;
+        if (!/^\\d{6,}$/.test(id)) return;
+        chrome.storage.local.set({ [SELECTED_WORK_ORDER_KEY]: id });
         if (id === lastOpenedNumber) return;
         lastOpenedNumber = id;
         const url = `${BASE_URL}${encodeURIComponent(id)}&edit=true`;
