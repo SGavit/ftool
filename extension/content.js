@@ -238,7 +238,7 @@
     // Global Search shortcut: Ctrl + Shift + F.
     // Only activates on Freightcom pages when exactly one visible Search control exists.
     function findUnambiguousSearchControl() {
-        if (!/freightcom/i.test(location.hostname)) return null;
+        if (!isSourcePage()) return null;
 
         const candidates = [...document.querySelectorAll(
             'button, input[type="button"], input[type="submit"], [role="button"]'
@@ -420,6 +420,7 @@
     }
 
     document.addEventListener('click', function (event) {
+        if (!isSourcePage()) return;
         const input = getWorkOrderInput();
         if (!input || event.target !== input) return;
         const id = input.value.trim();
