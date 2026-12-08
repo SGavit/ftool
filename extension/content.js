@@ -235,46 +235,35 @@
 
     document.addEventListener('keydown', handleShortcut, true);
 
-    // Global Search shortcut: Ctrl + Shift + F.
-    // Only activates on Freightcom pages when exactly one visible Search control exists.
-    function findUnambiguousSearchControl() {
-        if (!isSourcePage()) return null;
+    // Ctrl + Shift + F opens the Work Order from the active A or B page.
+    function openWorkOrderFromCurrentPage() {
+        const input = getWorkOrderInput();
+        if (!input) {
+            console.info('[Freight Workflow Tools] Work Order number was not found on this page.');
+            return;
+        }
+        const id = input.value.trim();
+        if (!/^\\d{6,}$/.test(id)) return;
+        if (id === lastOpenedNumber) return;
 
-        const candidates = [...document.querySelectorAll(
-            'button, input[type="button"], input[type="submit"], [role="button"]'
-        )].filter(element => {
-            if (!(element instanceof HTMLElement)) return false;
-            if (element.matches(':disabled, [aria-disabled="true"]')) return false;
-            if (element.getClientRects().length === 0) return false;
-
-            const label = [
-                element.textContent,
-                element.getAttribute('aria-label'),
-                element.getAttribute('title'),
-                element instanceof HTMLInputElement ? element.value : ''
-            ].join(' ').replace(/\\s+/g, ' ').trim();
-
-            return /^search$/i.test(label);
-        });
-
-        return candidates.length === 1 ? candidates[0] : null;
+        lastOpenedNumber = id;
+        const url = `${BASE_URL}${encodeURIComponent(id)}&edit=true`;
+        const tab = window.open(url, TAB_NAME);
+        if (!tab) {
+            lastOpenedNumber = '';
+            console.warn('[Freight Workflow Tools] Browser blocked the Work Order tab.');
+        }
     }
 
-    function handleGlobalSearchShortcut(event) {
+    function handleWorkOrderShortcut(event) {
         if (!(event.ctrlKey && event.shiftKey && !event.altKey) ||
             event.key.toLowerCase() !== 'f' || event.repeat) return;
-
-        const searchControl = findUnambiguousSearchControl();
-        if (!searchControl) return;
-
         event.preventDefault();
         event.stopPropagation();
-        searchControl.click();
-        console.info('[Freight Workflow Tools] Search triggered by Ctrl + Shift + F.');
+        openWorkOrderFromCurrentPage();
     }
 
-    document.addEventListener('keydown', handleGlobalSearchShortcut, true);
-
+    document.addEventListener('keydown', handleWorkOrderShortcut, true);
 
     function isDisabledOption(option) {
         return option.getAttribute('data-p-disabled') === 'true' ||
