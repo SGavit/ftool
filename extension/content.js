@@ -235,66 +235,56 @@
 
     document.addEventListener('keydown', handleShortcut, true);
 
-    // Ctrl + Shift + F opens the Work Order selected on the A/search page.
-    // A saves the selected ID; B reuses that saved ID instead of reading its own page.
+    // Ctrl + Shift + F opens the Work Order selected on page A.
+    // On page B, it uses the ID saved by A. The original named window is reused.
     const SELECTED_WORK_ORDER_KEY = 'freightWorkflow_selectedWorkOrderId_v1';
     const LAUNCHER_HOST = 'wfe-freightcom.sumasoft.com';
-
-    function isWorkOrderLauncherPage() {
-        return location.hostname === LAUNCHER_HOST;
-    }
+    const WORK_ORDER_HOST = 'fcadmin.freightcom.com';
 
     function isValidWorkOrderId(value) {
         return /^\d{6,}$/.test(String(value || '').trim());
     }
 
-    function getWorkOrderUrl(id) {
-        return `${BASE_URL}${encodeURIComponent(id)}&edit=true`;
+    function openNamedWorkOrder(id) {
+        if (!isValidWorkOrderId(id)) return;
+        const url = `${BASE_URL}${encodeURIComponent(id)}&edit=true`;
+
+        // Do not reload B when it is already showing the selected Work Order.
+        if (location.hostname === WORK_ORDER_HOST) {
+            const currentId = new URL(location.href).searchParams.get('id');
+            if (currentId === String(id)) return;
+        }
+
+        window.open(url, TAB_NAME);
     }
 
-    function requestWorkOrderTab(id) {
-        chrome.runtime.sendMessage({ type: 'OPEN_WORK_ORDER_TAB', workOrderId: id }, response => {
-            if (chrome.runtime.lastError) {
-                console.error('[Freight Workflow Tools] Could not open Work Order tab:', chrome.runtime.lastError.message);
-                return;
-            }
-            if (!response?.ok) {
-                console.warn('[Freight Workflow Tools] Work Order tab was not opened:', response?.error || 'Unknown error');
-            }
-        });
-    }
-
-    function openWorkOrderFromShortcut(event) {
+    function handleWorkOrderShortcut(event) {
         if (!(event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) ||
-            event.key.toLowerCase() !== 'f' || event.repeat) return;
+            (event.key || '').toLowerCase() !== 'f' || event.repeat) return;
 
-        const input = isWorkOrderLauncherPage() ? getWorkOrderInput() : null;
-        const idFromA = input?.value?.trim() || '';
+        if (location.hostname === LAUNCHER_HOST) {
+            const input = getWorkOrderInput();
+            const id = input?.value?.trim() || '';
+            if (!isValidWorkOrderId(id)) return;
 
-        const isWorkOrderDetailPage = location.hostname === 'fcadmin.freightcom.com';
-        if (!isValidWorkOrderId(idFromA) && !isWorkOrderDetailPage) return;
-
-        event.preventDefault();
-        event.stopPropagation();
-
-        if (isValidWorkOrderId(idFromA)) {
-            const id = idFromA;
-            chrome.storage.local.set({ [SELECTED_WORK_ORDER_KEY]: id }, () => requestWorkOrderTab(id));
-            console.info('[Freight Workflow Tools] Requested selected Work Order from A:', id);
+            event.preventDefault();
+            event.stopPropagation();
+            chrome.storage.local.set({ [SELECTED_WORK_ORDER_KEY]: id }, () => openNamedWorkOrder(id));
             return;
         }
 
-        chrome.storage.local.get(SELECTED_WORK_ORDER_KEY, result => {
-            const selectedId = String(result?.[SELECTED_WORK_ORDER_KEY] || '').trim();
-            if (!isValidWorkOrderId(selectedId)) {
-                console.warn('[Freight Workflow Tools] No Work Order has been selected on A yet.');
-                return;
-            }
-            requestWorkOrderTab(selectedId);
-            console.info('[Freight Workflow Tools] Requested A-selected Work Order from B:', selectedId);
-        });
+        if (location.hostname === WORK_ORDER_HOST) {
+            event.preventDefault();
+            event.stopPropagation();
+            chrome.storage.local.get(SELECTED_WORK_ORDER_KEY, result => {
+                const id = String(result?.[SELECTED_WORK_ORDER_KEY] || '').trim();
+                if (isValidWorkOrderId(id)) openNamedWorkOrder(id);
+                else console.warn('[Freight Workflow Tools] Select a Work Order on page A first.');
+            });
+        }
     }
-    document.addEventListener('keydown', openWorkOrderFromShortcut, true);
+
+    document.addEventListener('keydown', handleWorkOrderShortcut, true);
 
     function isDisabledOption(option) {
         return option.getAttribute('data-p-disabled') === 'true' ||
@@ -439,9 +429,8 @@
         return null;
     }
 
-    // Keep the original A-page click-to-open behavior and remember its selected ID for B.
     document.addEventListener('click', function (event) {
-        if (!isWorkOrderLauncherPage()) return;
+        if (!isSourcePage()) return;
         const input = getWorkOrderInput();
         if (!input || event.target !== input) return;
         const id = input.value.trim();
@@ -449,6 +438,8 @@
         chrome.storage.local.set({ [SELECTED_WORK_ORDER_KEY]: id });
         if (id === lastOpenedNumber) return;
         lastOpenedNumber = id;
-        requestWorkOrderTab(id);
+        const url = `${BASE_URL}${encodeURIComponent(id)}&edit=true`;
+        const tab = window.open(url, TAB_NAME);
+        if (!tab) lastOpenedNumber = '';
     }, true);
 })();
